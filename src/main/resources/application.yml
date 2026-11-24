@@ -1,0 +1,45 @@
+spring:
+  application:
+    name: binance-price-service
+
+  config:
+    import: file:.env[.properties]
+
+  datasource:
+    url: jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.xml
+
+server:
+  port: ${SERVER_PORT}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+binance:
+  base-url: ${BINANCE_BASE_URL}
+  avg-price-uri: ${BINANCE_AVG_PRICE_URI}
+  symbol-param: ${BINANCE_SYMBOL_PARAM}
+  retry-after-header: ${BINANCE_RETRY_AFTER_HEADER}
+  rate-limit-status-code: ${BINANCE_RATE_LIMIT_STATUS_CODE}
+  ip-ban-status-code: ${BINANCE_IP_BAN_STATUS_CODE}
+  default-retry-after: ${BINANCE_DEFAULT_RETRY_AFTER}
+  symbol: ${BINANCE_SYMBOL}
+  poll-interval: ${BINANCE_POLL_INTERVAL}
+  connect-timeout: ${BINANCE_CONNECT_TIMEOUT}
+  read-timeout: ${BINANCE_READ_TIMEOUT}
