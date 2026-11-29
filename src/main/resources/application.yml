@@ -3,7 +3,7 @@ spring:
     name: binance-price-service
 
   config:
-    import: file:.env[.properties]
+    import: optional:file:.env[.properties]
 
   datasource:
     url: jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}
@@ -22,8 +22,19 @@ spring:
   liquibase:
     change-log: classpath:db/changelog/db.changelog-master.xml
 
+  jackson:
+    generator:
+      write-bigdecimal-as-plain: true
+
+  task:
+    scheduling:
+      shutdown:
+        await-termination: true
+        await-termination-period: ${SHUTDOWN_TIMEOUT}
+
 server:
   port: ${SERVER_PORT}
+  shutdown: graceful
 
 management:
   endpoints:
@@ -32,14 +43,23 @@ management:
         include: health
 
 binance:
-  base-url: ${BINANCE_BASE_URL}
-  avg-price-uri: ${BINANCE_AVG_PRICE_URI}
-  symbol-param: ${BINANCE_SYMBOL_PARAM}
-  retry-after-header: ${BINANCE_RETRY_AFTER_HEADER}
-  rate-limit-status-code: ${BINANCE_RATE_LIMIT_STATUS_CODE}
-  ip-ban-status-code: ${BINANCE_IP_BAN_STATUS_CODE}
-  default-retry-after: ${BINANCE_DEFAULT_RETRY_AFTER}
+  client:
+    base-url: ${BINANCE_BASE_URL}
+    avg-price-uri: ${BINANCE_AVG_PRICE_URI}
+    symbol-param: ${BINANCE_SYMBOL_PARAM}
+    retry-after-header: ${BINANCE_RETRY_AFTER_HEADER}
+    rate-limit-status-code: ${BINANCE_RATE_LIMIT_STATUS_CODE}
+    ip-ban-status-code: ${BINANCE_IP_BAN_STATUS_CODE}
+    default-retry-after: ${BINANCE_DEFAULT_RETRY_AFTER}
+    connect-timeout: ${BINANCE_CONNECT_TIMEOUT}
+    read-timeout: ${BINANCE_READ_TIMEOUT}
+  polling:
+    enabled: ${BINANCE_POLLING_ENABLED}
+    interval: ${BINANCE_POLL_INTERVAL}
+
+trading:
   symbol: ${BINANCE_SYMBOL}
-  poll-interval: ${BINANCE_POLL_INTERVAL}
-  connect-timeout: ${BINANCE_CONNECT_TIMEOUT}
-  read-timeout: ${BINANCE_READ_TIMEOUT}
+
+api:
+  default-page-size: ${API_DEFAULT_PAGE_SIZE}
+  max-page-size: ${API_MAX_PAGE_SIZE}

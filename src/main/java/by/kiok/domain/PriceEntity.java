@@ -8,10 +8,15 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Instant;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(name = "price_record")
-public class PriceRecord {
+public class PriceEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -29,32 +34,10 @@ public class PriceRecord {
     @Column(name = "fetched_at", nullable = false)
     private Instant fetchedAt;
 
-    protected PriceRecord() { }
-
-    public PriceRecord(String symbol, BigDecimal price, Instant sourceCloseTime, Instant fetchedAt) {
+    public PriceEntity(String symbol, BigDecimal price, Instant sourceCloseTime, Instant fetchedAt) {
         this.symbol = symbol;
         this.price = price;
         this.sourceCloseTime = sourceCloseTime;
         this.fetchedAt = fetchedAt;
-    }
-
-    public Long getId() {
-        return id;
-    }
-
-    public String getSymbol() {
-        return symbol;
-    }
-
-    public BigDecimal getPrice() {
-        return price;
-    }
-
-    public Instant getSourceCloseTime() {
-        return sourceCloseTime;
-    }
-
-    public Instant getFetchedAt() {
-        return fetchedAt;
     }
 }

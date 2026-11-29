@@ -1,0 +1,14 @@
+.git
+.gitattributes
+.gitignore
+.gradle
+build
+out
+.idea
+*.iml
+.vscode
+.DS_Store
+
+# settings are passed at run time, never baked into the image
+.env
+docker-compose.yml

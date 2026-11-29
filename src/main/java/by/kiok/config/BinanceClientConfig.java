@@ -10,7 +10,7 @@ import org.springframework.web.client.RestClient;
 public class BinanceClientConfig {
 
     @Bean
-    public RestClient binanceRestClient(BinanceProperties properties) {
+    public RestClient binanceRestClient(BinanceClientProperties properties) {
         HttpClient httpClient = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(properties.connectTimeout())

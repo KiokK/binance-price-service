@@ -1,13 +1,16 @@
 package by.kiok.client;
 
-import by.kiok.client.BinanceClientException.Type;
-import by.kiok.config.BinanceProperties;
+import by.kiok.config.BinanceClientProperties;
+import by.kiok.config.TradingPairProperties;
+import by.kiok.domain.PriceSnapshot;
+import by.kiok.exception.PriceSourceException;
+import by.kiok.exception.PriceSourceException.Type;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.stereotype.Component;
@@ -16,40 +19,25 @@ import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
-/**
- * Calls Binance {@link AvgPrice} or translates every failure into a {@link BinanceClientException}
- */
+@Slf4j
 @Component
-public class BinanceAvgPriceClient {
+@RequiredArgsConstructor
+public class BinanceAvgPriceClient implements PriceSource {
 
-    private static final Logger log = LoggerFactory.getLogger(BinanceAvgPriceClient.class);
     private static final int MAX_LOGGED_BODY_LENGTH = 200;
 
     private final RestClient restClient;
-    private final BinanceProperties properties;
-    private final BinanceRateLimitGuard rateLimitGuard;
+    private final BinanceClientProperties properties;
+    private final TradingPairProperties tradingPairProperties;
 
-    public BinanceAvgPriceClient(RestClient binanceRestClient,
-                                 BinanceProperties properties,
-                                 BinanceRateLimitGuard rateLimitGuard) {
-        this.restClient = binanceRestClient;
-        this.properties = properties;
-        this.rateLimitGuard = rateLimitGuard;
-    }
-
-    public AvgPrice fetchAvgPrice() {
-        if (rateLimitGuard.isPaused()) {
-            throw new BinanceClientException(Type.PAUSED,
-                    "Binance polling is paused by an earlier rate-limit response",
-                    rateLimitGuard.remainingPause());
-        }
-
+    @Override
+    public PriceSnapshot fetchCurrentPrice() {
         BinanceAvgPriceResponse body;
         try {
             body = restClient.get()
                     .uri(uriBuilder -> uriBuilder
                             .path(properties.avgPriceUri())
-                            .queryParam(properties.symbolParam(), properties.symbol())
+                            .queryParam(properties.symbolParam(), tradingPairProperties.symbol())
                             .build())
                     .retrieve()
                     .onStatus(HttpStatusCode::isError, (request, response) -> {
@@ -57,47 +45,48 @@ public class BinanceAvgPriceClient {
                     })
                     .body(BinanceAvgPriceResponse.class);
         } catch (ResourceAccessException e) {
-            throw new BinanceClientException(Type.NETWORK_ERROR, "Binance is unreachable: " + e.getMessage(), e);
+            throw new PriceSourceException(Type.NETWORK_ERROR, "Binance is unreachable: " + e.getMessage(), e);
         } catch (RestClientException e) {
-            throw new BinanceClientException(Type.INVALID_RESPONSE,
+            throw new PriceSourceException(Type.INVALID_RESPONSE,
                     "Cannot read Binance response: " + e.getMessage(), e);
         }
 
-        AvgPrice avgPrice = toAvgPrice(body);
+        PriceSnapshot snapshot = toSnapshot(body);
         log.debug("Fetched {} average price {} (closeTime {})",
-                avgPrice.symbol(), avgPrice.price(), avgPrice.closeTime());
-        return avgPrice;
+                snapshot.symbol(), snapshot.price(), snapshot.closeTime());
+        return snapshot;
     }
 
-    private AvgPrice toAvgPrice(BinanceAvgPriceResponse body) {
+    private PriceSnapshot toSnapshot(BinanceAvgPriceResponse body) {
         if (body == null || body.price() == null || body.closeTime() == null) {
-            throw new BinanceClientException(Type.INVALID_RESPONSE,
-                    "Binance response has no price or closeTime");
+            throw new PriceSourceException(Type.INVALID_RESPONSE, "Binance response has no price or closeTime");
         }
-        return new AvgPrice(properties.symbol(), body.price(), Instant.ofEpochMilli(body.closeTime()));
+        if (body.price().signum() <= 0) {
+            throw new PriceSourceException(Type.INVALID_RESPONSE,
+                    "Binance response has a non-positive price: " + body.price());
+        }
+        return new PriceSnapshot(tradingPairProperties.symbol(), body.price(), Instant.ofEpochMilli(body.closeTime()));
     }
 
-    private BinanceClientException toException(ClientHttpResponse response) throws IOException {
+    private PriceSourceException toException(ClientHttpResponse response) throws IOException {
         HttpStatusCode statusCode = response.getStatusCode();
         int status = statusCode.value();
         String details = "HTTP " + status + ", body: " + readBody(response);
 
         if (status == properties.rateLimitStatusCode()) {
             Duration pause = retryAfter(response);
-            rateLimitGuard.setOptimalPauseFor(pause);
-            return new BinanceClientException(Type.RATE_LIMITED,
-                    "Binance rate limit exceeded (" + details + "), pausing for " + pause, pause);
+            return new PriceSourceException(Type.RATE_LIMITED,
+                    "Binance rate limit exceeded (" + details + "), asked to wait " + pause, pause);
         }
         if (status == properties.ipBanStatusCode()) {
             Duration pause = retryAfter(response);
-            rateLimitGuard.setOptimalPauseFor(pause);
-            return new BinanceClientException(Type.IP_BANNED,
-                    "IP banned by Binance (" + details + "), pausing for " + pause, pause);
+            return new PriceSourceException(Type.IP_BANNED,
+                    "IP banned by Binance (" + details + "), asked to wait " + pause, pause);
         }
         if (statusCode.is5xxServerError()) {
-            return new BinanceClientException(Type.SERVER_ERROR, "Binance server error (" + details + ")");
+            return new PriceSourceException(Type.SERVER_ERROR, "Binance server error (" + details + ")");
         }
-        return new BinanceClientException(Type.CLIENT_ERROR, "Binance rejected the request (" + details + ")");
+        return new PriceSourceException(Type.CLIENT_ERROR, "Binance rejected the request (" + details + ")");
     }
 
     private String readBody(ClientHttpResponse response) {
@@ -124,5 +113,4 @@ public class BinanceAvgPriceClient {
         }
         return properties.defaultRetryAfter();
     }
-
 }

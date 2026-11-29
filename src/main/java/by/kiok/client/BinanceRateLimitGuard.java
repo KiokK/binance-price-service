@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.atomic.AtomicReference;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
@@ -12,16 +13,13 @@ import org.springframework.stereotype.Component;
  * The pause set in one scheduler tick is also visible in next ticks.
  */
 @Component
+@RequiredArgsConstructor
 public class BinanceRateLimitGuard {
 
     private final Clock clock;
     private final AtomicReference<Instant> pausedUntil = new AtomicReference<>(Instant.EPOCH);
 
-    public BinanceRateLimitGuard(Clock clock) {
-        this.clock = clock;
-    }
-
-    public void setOptimalPauseFor(Duration duration) {
+    public void extendPauseFor(Duration duration) {
         Instant candidateOnNewStartTime = clock.instant().plus(duration);
         pausedUntil.accumulateAndGet(candidateOnNewStartTime,
                 (current, next) -> next.isAfter(current) ? next : current);
